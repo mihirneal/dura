@@ -26,10 +26,11 @@ The global tasks (classification and regression) use a light attention probe in 
 
 | Model | Extra | Kwargs |
 |---|---|---|
-| `nanobrain` | `nanobrain` | `ckpt_path` |
-| `nanobrain_random` | `nanobrain` | `ckpt_path` (for the architecture), `seed` (default 42) |
+| `nanobrain` | `nanobrain` | `ckpt_path`, `src` (the source tree the checkpoint was trained with); with `seed`, the same architecture with random init weights, a no-pretraining baseline |
+| `walnut` | none | `ckpt_path`, `src`. Pretrained checkpoints and Walnut+ clinical fine-tunes |
+| `walnut_legacy` | brainmarks-smri | `ckpt_path` |
 
-nanobrain's transform matches its pretraining: it places each image on the grid by the threshold head mask, then keeps only the voxels inside a precomputed SynthSeg brain mask (see below) and zeroes the rest. The probes read the model's own patch grid, e.g. 4 mm for patch 4.
+nanobrain and walnut are one family, the 3D ViT-MAE, and share one wrapper ([walnut.py](src/dura/models/walnut.py)): it imports the model code from `src` and nowhere else, runs the checkpoint's own transform with a precomputed brain mask (see below) and reads the encoder's tokens on the model's own patch grid, e.g. 4 mm for patch 4. `walnut_legacy`, in the same file, is the earlier public release (walnut-v0-1 on the HF hub), a different codebase with 8 mm patches.
 
 ## Datasets
 
@@ -45,6 +46,7 @@ Brain masks live in `DURA_DATA_ROOT/brain_masks/<image path relative to DURA_DAT
 | microbleeds | `microbleeds_segmentation` | dice, lesion F1 |
 | vestibular_schwannoma | `vs_segmentation` | dice |
 | adni | `adni_diagnosis`, `adni_mci_conversion`, `adni_wmh_flair`, `adni_wmh_t1`, `adni_hippocampus`, `adni_amygdala`, `adni_temporal_horns`, `adni_lateral_ventricles`, `adni_cortex` | AUROC, R², dice |
+| harvard_habs | `harvard_habs_pacc_decline`, `harvard_habs_amyloid`, `harvard_habs_ptau217`, `harvard_habs_tau_metatemporal` | R² |
 
 **ucsf_bmsr**: [UCSF-BMSR](https://imagingdatasets.ucsf.edu/dataset/1) v1.3 ([Rudie et al. 2024](https://doi.org/10.1148/ryai.230126)), brain metastasis segmentation. 199 visits, one per patient, with T1post, FLAIR and the BraTS-METS 2023 labels. Each task segments one label: enhancing tumor on T1c, and edema on T1c and on FLAIR. Enhancing tumor is also scored lesion-wise like `ms_flair_lesions`, since the number of metastases matters and small ones barely move dice.
 
@@ -155,6 +157,24 @@ uv run --group datasets python datasets/adni/make_dataset.py /data/smri-datasets
 uv run --group datasets python datasets/adni/make_labels.py $DURA_DATA_ROOT/adni   # SynthSeg, GPU, or --cpu
 ```
 
+**harvard_habs**: [Harvard Aging Brain Study (HABS)](https://habs.mgh.harvard.edu) (Data Release 3, Synapse PDR3), 3T ADNI MPRAGE T1w scans (350 participants, 572 scans across the four tasks): the cognitive trajectory from the scan onward, PiB amyloid PET, plasma p-tau217 and Flortaucipir (FTP) tau PET in the temporal meta-ROI, all from the image alone. Each task keeps everyone with its target.
+
+| Task | Input | Target | Subjects | Metric |
+|---|---|---|---|---|
+| `harvard_habs_pacc_decline` | baseline T1 | OLS PACC96 slope (points/yr) over ≥4 assessments spanning ≥2 years (as in A4), counting assessments from 180 d before the scan onward | 321 | R² |
+| `harvard_habs_amyloid` | baseline T1 | PiB DVR in the frontal, lateral and retrosplenial (FLR) composite, from the PET nearest the scan within 180 d | 324 | R² |
+| `harvard_habs_ptau217` | baseline T1 | log plasma %p-tau217 (C2N), from the draw nearest the scan within 365 d | 300 | R² |
+| `harvard_habs_tau_metatemporal` | T1 nearest the first FTP PET that has a T1 within 180 d | volume-weighted Flortaucipir SUVR over the 12 bilateral temporal meta-ROI regions (FreeSurfer 6) | 254 | R² |
+
+- The release's T1s are 4D `(x, y, z, 1)`, so [make_dataset.py](datasets/harvard_habs/make_dataset.py) writes 3D copies (same voxels and affine) into `$DURA_DATA_ROOT/harvard_habs/images/`.
+- Brain masks are [SynthStrip](https://synthstrip.io) 1.8 on each T1w scan, run on CPU ([make_brain_masks.sbatch](datasets/harvard_habs/make_brain_masks.sbatch)).
+
+```bash
+uv run --group datasets python datasets/harvard_habs/make_manifest.py /data/mihir-stuff/HABS
+uv run --group datasets python datasets/harvard_habs/make_dataset.py /data/mihir-stuff/HABS $DURA_DATA_ROOT/harvard_habs
+sbatch datasets/harvard_habs/make_brain_masks.sbatch $DURA_DATA_ROOT/harvard_habs/synthstrip_manifest.tsv   # SynthStrip 1.8 on CPU
+```
+
 ## Adding a model
 
 1. Add `src/dura/models/my_model.py`. Import your official model code rather than copying it, and add it as an optional dependency in [pyproject.toml](pyproject.toml):
@@ -175,7 +195,7 @@ uv run --group datasets python datasets/adni/make_labels.py $DURA_DATA_ROOT/adni
     - `transform(img)`: the raw `nib.Nifti1Image` → `{"image": [X Y Z], "mask": [X Y Z], "affine": [4 4]}`. All of the model's preprocessing (reorienting, resampling, cropping, masking, normalization) happens here, on the fly in the data loader workers. The shape must be the same for every image, and the affine maps the grid to world space. An optional `fit(images)` precomputes global parameters on a task's raw images.
     - `dense_embed(images, mask)`: `[B X Y Z]` → `[B Gx Gy Gz C]`, a patch grid that tiles `X Y Z` exactly. Every probe reads these tokens.
 
-    Segmentation labels are resampled onto the model's grid to train the probe, and the predictions are mapped back to the labels' native grid for scoring, so every model is scored on the same voxels. [src/dura/models/nanobrain.py](src/dura/models/nanobrain.py) is a full example.
+    Segmentation labels are resampled onto the model's grid to train the probe, and the predictions are mapped back to the labels' native grid for scoring, so every model is scored on the same voxels. [src/dura/models/walnut.py](src/dura/models/walnut.py) is a full example.
 
 To keep a model out of this repo instead, put the same file in `my_repo/src/dura/models/` (no `__init__.py` files) and install dura in your repo's environment: models are found by [namespace package plugin discovery](https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/#using-namespace-packages).
 
