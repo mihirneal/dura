@@ -4,7 +4,7 @@ each task's <task>.tsv, and synthstrip_manifest.tsv, the image and mask paths
 make_brain_masks.sbatch runs through.
 
     uv run --group datasets python datasets/harvard_habs/make_dataset.py \
-        /data/mihir-stuff/HABS $DURA_DATA_ROOT/harvard_habs
+        <raw Harvard HABS dir> $DURA_DATA_ROOT/harvard_habs
 """
 
 import argparse
