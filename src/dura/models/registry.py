@@ -54,7 +54,7 @@ def import_model_plugins():
         if name not in {"base", "registry"}:
             try:
                 plugins[name] = importlib.import_module(f"dura.models.{name}")
-            except Exception as exc:
+            except ImportError as exc:
                 _logger.warning(f"Import model plugin {name} failed: {exc}")
     return plugins
 
