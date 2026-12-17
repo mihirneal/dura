@@ -155,26 +155,18 @@ def microbleeds_segmentation() -> Probe:
 
 def vs_segmentation() -> Probe:
     """Vestibular schwannoma on contrast T1, one scan per person from crossMoDA and VS-MC-RC2."""
-    root = DATA_ROOT / "vestibular_schwannoma"
-    with (root / "vs_segmentation.tsv").open() as f:
-        rows = list(csv.DictReader(f, delimiter="\t"))
-    assert rows, f"no subjects in {root / 'vs_segmentation.tsv'}"
-    samples = [
-        {"subject": row["subject"], "image": root / row["image"], "label": root / row["label"]}
-        for row in rows
-    ]
     return partial(
         probe_binary_segmentation,
-        samples=samples,
+        samples=tsv_samples("vestibular_schwannoma", "vs_segmentation"),
         label_fn=partial(select_labels, label_ids=(1,)),
         max_negative_ratio=MAX_NEGATIVE_RATIO,
     )
 
 
-def adni_samples(task: str, target_type: type = float) -> list[dict[str, Any]]:
-    """One subject per row of DATA_ROOT/adni/<task>.tsv: its image and label, relative to
-    DATA_ROOT/adni, or its target."""
-    root = DATA_ROOT / "adni"
+def tsv_samples(dataset: str, task: str, target_type: type = float) -> list[dict[str, Any]]:
+    """One subject per row of DATA_ROOT/<dataset>/<task>.tsv: its image and label, relative to
+    DATA_ROOT/<dataset>, or its target."""
+    root = DATA_ROOT / dataset
     with (root / f"{task}.tsv").open() as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
     assert rows, f"no subjects in {root / f'{task}.tsv'}"
@@ -193,25 +185,29 @@ def adni_samples(task: str, target_type: type = float) -> list[dict[str, Any]]:
 
 
 def adni_diagnosis() -> Probe:
-    return partial(probe_multiclass_classification, samples=adni_samples("adni_diagnosis", int))
+    return partial(
+        probe_multiclass_classification, samples=tsv_samples("adni", "adni_diagnosis", int)
+    )
 
 
 def adni_mci_conversion() -> Probe:
-    return partial(probe_binary_classification, samples=adni_samples("adni_mci_conversion", int))
+    return partial(
+        probe_binary_classification, samples=tsv_samples("adni", "adni_mci_conversion", int)
+    )
 
 
 def adni_wmh_flair() -> Probe:
-    return partial(probe_regression, samples=adni_samples("adni_wmh_flair"))
+    return partial(probe_regression, samples=tsv_samples("adni", "adni_wmh_flair"))
 
 
 def adni_wmh_t1() -> Probe:
-    return partial(probe_regression, samples=adni_samples("adni_wmh_t1"))
+    return partial(probe_regression, samples=tsv_samples("adni", "adni_wmh_t1"))
 
 
 def adni_anatomy_label(label_ids: tuple[int, ...]) -> Probe:
     return partial(
         probe_binary_segmentation,
-        samples=adni_samples("adni_anatomy"),
+        samples=tsv_samples("adni", "adni_anatomy"),
         label_fn=partial(select_labels, label_ids=label_ids),
         max_negative_ratio=MAX_NEGATIVE_RATIO,
     )
@@ -237,6 +233,26 @@ def adni_cortex() -> Probe:
     return adni_anatomy_label(SYNTHSEG_CORTEX)
 
 
+def harvard_habs_pacc_decline() -> Probe:
+    return partial(
+        probe_regression, samples=tsv_samples("harvard_habs", "harvard_habs_pacc_decline")
+    )
+
+
+def harvard_habs_tau_metatemporal() -> Probe:
+    return partial(
+        probe_regression, samples=tsv_samples("harvard_habs", "harvard_habs_tau_metatemporal")
+    )
+
+
+def harvard_habs_amyloid() -> Probe:
+    return partial(probe_regression, samples=tsv_samples("harvard_habs", "harvard_habs_amyloid"))
+
+
+def harvard_habs_ptau217() -> Probe:
+    return partial(probe_regression, samples=tsv_samples("harvard_habs", "harvard_habs_ptau217"))
+
+
 # tasks on the same images are listed together: run in this order, they share one embedding
 TASKS: dict[str, Callable[[], Probe]] = {
     task.__name__: task
@@ -257,6 +273,10 @@ TASKS: dict[str, Callable[[], Probe]] = {
         adni_mci_conversion,
         adni_wmh_flair,
         adni_wmh_t1,
+        harvard_habs_pacc_decline,
+        harvard_habs_amyloid,
+        harvard_habs_ptau217,
+        harvard_habs_tau_metatemporal,
     ]
 }
 
@@ -278,4 +298,8 @@ HEADLINE_METRICS: dict[str, str] = {
     "adni_mci_conversion": "auroc",
     "adni_wmh_flair": "r2",
     "adni_wmh_t1": "r2",
+    "harvard_habs_pacc_decline": "r2",
+    "harvard_habs_amyloid": "r2",
+    "harvard_habs_ptau217": "r2",
+    "harvard_habs_tau_metatemporal": "r2",
 }
