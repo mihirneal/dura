@@ -253,6 +253,25 @@ def harvard_habs_ptau217() -> Probe:
     return partial(probe_regression, samples=tsv_samples("harvard_habs", "harvard_habs_ptau217"))
 
 
+def habs_hd_diagnosis() -> Probe:
+    return partial(
+        probe_multiclass_classification,
+        samples=tsv_samples("habs_hd", "habs_hd_diagnosis", int),
+    )
+
+
+def habs_hd_amyloid() -> Probe:
+    return partial(probe_regression, samples=tsv_samples("habs_hd", "habs_hd_amyloid"))
+
+
+def habs_hd_tau() -> Probe:
+    return partial(probe_regression, samples=tsv_samples("habs_hd", "habs_hd_tau"))
+
+
+def habs_hd_white_matter() -> Probe:
+    return partial(probe_regression, samples=tsv_samples("habs_hd", "habs_hd_white_matter"))
+
+
 # tasks on the same images are listed together: run in this order, they share one embedding
 TASKS: dict[str, Callable[[], Probe]] = {
     task.__name__: task
@@ -277,6 +296,10 @@ TASKS: dict[str, Callable[[], Probe]] = {
         harvard_habs_amyloid,
         harvard_habs_ptau217,
         harvard_habs_tau_metatemporal,
+        habs_hd_diagnosis,
+        habs_hd_white_matter,
+        habs_hd_amyloid,
+        habs_hd_tau,
     ]
 }
 
@@ -302,4 +325,8 @@ HEADLINE_METRICS: dict[str, str] = {
     "harvard_habs_amyloid": "r2",
     "harvard_habs_ptau217": "r2",
     "harvard_habs_tau_metatemporal": "r2",
+    "habs_hd_diagnosis": "auroc",
+    "habs_hd_amyloid": "r2",
+    "habs_hd_tau": "r2",
+    "habs_hd_white_matter": "r2",
 }
