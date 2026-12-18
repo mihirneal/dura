@@ -47,6 +47,7 @@ Brain masks live in `DURA_DATA_ROOT/brain_masks/<image path relative to DURA_DAT
 | vestibular_schwannoma | `vs_segmentation` | dice |
 | adni | `adni_diagnosis`, `adni_mci_conversion`, `adni_wmh_flair`, `adni_wmh_t1`, `adni_hippocampus`, `adni_amygdala`, `adni_temporal_horns`, `adni_lateral_ventricles`, `adni_cortex` | AUROC, R², dice |
 | harvard_habs | `harvard_habs_pacc_decline`, `harvard_habs_amyloid`, `harvard_habs_ptau217`, `harvard_habs_tau_metatemporal` | R² |
+| habs_hd | `habs_hd_diagnosis`, `habs_hd_white_matter`, `habs_hd_amyloid`, `habs_hd_tau` | AUROC, R² |
 
 **ucsf_bmsr**: [UCSF-BMSR](https://imagingdatasets.ucsf.edu/dataset/1) v1.3 ([Rudie et al. 2024](https://doi.org/10.1148/ryai.230126)), brain metastasis segmentation. 199 visits, one per patient, with T1post, FLAIR and the BraTS-METS 2023 labels. Each task segments one label: enhancing tumor on T1c, and edema on T1c and on FLAIR. Enhancing tumor is also scored lesion-wise like `ms_flair_lesions`, since the number of metastases matters and small ones barely move dice.
 
@@ -173,6 +174,36 @@ uv run --group datasets python datasets/adni/make_labels.py $DURA_DATA_ROOT/adni
 uv run --group datasets python datasets/harvard_habs/make_manifest.py <raw Harvard HABS dir>
 uv run --group datasets python datasets/harvard_habs/make_dataset.py <raw Harvard HABS dir> $DURA_DATA_ROOT/harvard_habs
 sbatch datasets/harvard_habs/make_brain_masks.sbatch $DURA_DATA_ROOT/harvard_habs/synthstrip_manifest.tsv   # SynthStrip 1.8 on CPU, mri_synthstrip on PATH
+```
+
+**habs_hd**: [HABS-HD](https://apps.unthsc.edu/itr/researchers) (Health & Aging Brain Study - Health Disparities, Release 8, 06 Dec 2026), 3T `SAG_MPRAGE` T1w scans (Siemens Vida and Skyra, converted from DICOMs with dcm2niix), 1,758 participants and 1,783 scans across the four tasks. The suite's one multi-ethnic cohort: each task draws 500 participants at random in equal thirds of Black, Hispanic and Non-Hispanic White, so every score can also be read within each group.
+
+| Task | Input | Target | Subjects | Metric |
+|---|---|---|---|---|
+| `habs_hd_diagnosis` | first T1 with a clinical visit within 90 d | adjudicated CU, MCI or dementia (`CDX_COG`), balanced across diagnosis and group (55 or 56 per cell) | 500 | macro one-vs-rest AUROC |
+| `habs_hd_white_matter` | same rule | the clinical read's white matter hyperintensity rating (0 to 3) at that visit | 500 | R² |
+| `habs_hd_amyloid` | T1 nearest the florbetaben PET, within 180 d | global centiloids | 500 | R² |
+| `habs_hd_tau` | T1 nearest the PI-2620 PET, within 180 d | medial temporal SUVR | 500 | R² |
+
+- [convert_t1.py](datasets/habs_hd/convert_t1.py) lists every T1w series in the DICOM archive and converts the 1,783 scans the tasks use with dcm2niix 1.0.20260724; `<raw HABS-HD dir>` also holds the release's `HABS-HD-meta.zip`.
+- Brain masks are [SynthStrip](https://synthstrip.io) 1.8 on each T1w scan, run on CPU ([make_brain_masks.sbatch](datasets/habs_hd/make_brain_masks.sbatch)).
+- [baselines.py](datasets/habs_hd/baselines.py) prints what demographics predict on every task, for everyone and within each group, with linear models in the probes' 5 folds. Given a model's results directory it adds the model's score, the score of demographics plus the model's predictions, and the gain with a bootstrap interval.
+
+Demographics alone (age, sex, education, ethnicity), the bar a model's features have to add to:
+
+| Task | Metric | All | Black | Hispanic | White |
+|---|---|---|---|---|---|
+| `habs_hd_diagnosis` | AUROC | 0.615 | 0.628 | 0.648 | 0.567 |
+| `habs_hd_white_matter` | R² | 0.302 | 0.299 | 0.194 | 0.325 |
+| `habs_hd_amyloid` | R² | 0.152 | 0.087 | 0.093 | 0.154 |
+| `habs_hd_tau` | R² | 0.129 | 0.158 | 0.164 | 0.050 |
+
+```bash
+uv run --group datasets python datasets/habs_hd/convert_t1.py <habs-hd-t1.zip> <raw HABS-HD dir>   # list the series, convert the eval's scans
+uv run --group datasets python datasets/habs_hd/make_manifest.py <raw HABS-HD dir>
+uv run --group datasets python datasets/habs_hd/make_dataset.py <raw HABS-HD dir> $DURA_DATA_ROOT/habs_hd
+sbatch datasets/habs_hd/make_brain_masks.sbatch $DURA_DATA_ROOT/habs_hd/synthstrip_manifest.tsv   # SynthStrip 1.8 on CPU, mri_synthstrip on PATH
+uv run python datasets/habs_hd/baselines.py
 ```
 
 ## Adding a model
