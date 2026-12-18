@@ -45,6 +45,7 @@ Brain masks live in `DURA_DATA_ROOT/brain_masks/<image path relative to DURA_DAT
 | stroke | `stroke_dwi_infarct` | dice, lesion F1 |
 | microbleeds | `microbleeds_segmentation` | dice, lesion F1 |
 | vestibular_schwannoma | `vs_segmentation` | dice |
+| aneurysm | `aneurysm_segmentation` | dice, lesion F1 |
 | adni | `adni_diagnosis`, `adni_mci_conversion`, `adni_wmh_flair`, `adni_wmh_t1`, `adni_hippocampus`, `adni_amygdala`, `adni_temporal_horns`, `adni_lateral_ventricles`, `adni_cortex` | AUROC, R², dice |
 | harvard_habs | `harvard_habs_pacc_decline`, `harvard_habs_amyloid`, `harvard_habs_ptau217`, `harvard_habs_tau_metatemporal` | R² |
 | habs_hd | `habs_hd_diagnosis`, `habs_hd_white_matter`, `habs_hd_amyloid`, `habs_hd_tau` | AUROC, R² |
@@ -131,6 +132,28 @@ uv run python datasets/microbleeds/make_brain_masks.py   # SynthStrip on CPU, mr
 uv run python datasets/vestibular_schwannoma/make_dataset.py /data/mihir-stuff/crossmoda2022 \
     /data/mihir-stuff/tumor_raw/Vestibular-Schwannoma-MC-RC2 $DURA_DATA_ROOT/vestibular_schwannoma
 uv run python datasets/vestibular_schwannoma/make_brain_masks.py   # SynthStrip on CPU, mri_synthstrip on PATH
+```
+
+**aneurysm**: intracranial aneurysms on time-of-flight MR angiography, one scan per patient, 300 scans with aneurysms. TOF-MRA images flowing blood: the arteries are bright on flat, saturated tissue in a thin slab around the circle of Willis, at sub-mm resolution. Most aneurysms are a few mm across (median 0.03 mL), below one 4 mm patch.
+
+| Source | Patients (aneurysms) | TOF-MRA | Labels |
+|---|---|---|---|
+| CHUV, Lausanne ([TopAneu 2026](https://drive.switch.ch/index.php/s/O36U43RkChkNcHd) center-1) | 88 (114) | 0.23-0.44 mm in-plane, 0.45-0.7 mm slices | traced aneurysm masks, each aneurysm labeled with its location (52 classes) and type |
+| HUG, Geneva (TopAneu 2026 center-2) | 40 (57) | 0.3-0.39 mm in-plane, 0.5-0.6 mm slices | as above |
+| [RSNA Intracranial Aneurysm Detection](https://www.kaggle.com/competitions/rsna-intracranial-aneurysm-detection) training set, many sites | 172 of the 547 with aneurysms, sampled with a fixed seed (206) | 0.2-0.69 mm in-plane, 0.3-1.1 mm slices; Siemens, GE, Philips and Canon, 1.5T and 3T | one point per aneurysm with its location (13 classes) |
+
+- `aneurysm_segmentation` segments the aneurysms, with all sources pooled, and reports dice and the lesion-wise scores of `ms_flair_lesions`. Two TopAneu masks split one aneurysm into two components, so its lesion count holds 173 aneurysms instead of 171.
+- An RSNA point sits on the aneurysm sac and is drawn as a 2 mm ball, the size of the median TopAneu aneurysm. Its 9 series that dcm2niix splits into several volumes are left out.
+- Scans without aneurysms are left out, and there is no presence task: the share of scans with an aneurysm follows the protocol in both sources (matrix, voxel size, slice count and field strength alone give AUROC 0.67 on RSNA).
+- TopAneu's center-5 is left out: its 4xx cases are the Lausanne OpenNeuro cohort (ds003949) and its other 32 cases come from another challenge (INSTED). RSNA patients are anonymized per series and the institution is blank, so RSNA can't be checked for overlap with TopAneu by ID.
+- Brain masks are [SynthStrip](https://synthstrip.io) 1.8 on each scan, widened by 5 mm. SynthStrip alone cuts the internal carotid at the skull base: it left 61 of TopAneu's 171 aneurysms partly or entirely outside (5 entirely), and 51 of the 206 RSNA points. With the margin, 366 of the 374 lesions are entirely inside and 4 entirely outside, without the eyes, scalp and neck that a head mask adds.
+
+```bash
+uv run --no-project --with dcm2niix --with pydicom --with pandas --with nibabel python datasets/aneurysm/convert_rsna.py \
+    <raw RSNA dir> <RSNA nifti dir>
+uv run python datasets/aneurysm/make_dataset.py $DURA_DATA_ROOT/aneurysm --topaneu <raw TopAneu dir> \
+    --rsna <raw RSNA dir> --rsna-nifti <RSNA nifti dir>
+uv run python datasets/aneurysm/make_brain_masks.py   # SynthStrip on CPU, mri_synthstrip on PATH; --shard i --shards n per slurm job
 ```
 
 **adni**: [ADNI](https://adni.loni.usc.edu) 3T scans from ADNIGO to ADNI4, converted from the DICOMs with dcm2niix, with labels from the ADNIMERGE2 tables of the 18 Jun 2026 download. ADNI1 is left out: it is mostly 1.5T and has no FLAIR. Each task has its own 500 subjects with one scan each, except the five anatomy tasks, which segment the diagnosis subjects: 1,225 subjects in all. ADNI's diagnosis comes from the same cognitive tests a clinician already has, so it is only a sanity check. The other tasks are things MRI itself shows: prognosis, small vessel disease and atrophy of the regions that separate Alzheimer's disease from normal aging.

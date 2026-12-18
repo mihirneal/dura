@@ -33,6 +33,10 @@ def select_labels(label: np.ndarray, label_ids: tuple[int, ...]) -> np.ndarray:
     return np.isin(label.round(), label_ids)
 
 
+def nonzero(label: np.ndarray) -> np.ndarray:
+    return label > 0
+
+
 def ucsf_bmsr_samples(modality: str) -> list[dict[str, Any]]:
     """One visit per patient, visit 100101A is stored as sub-100101/ses-A. The images and the
     BraTS labels (2 edema, 3 enhancing tumor) are all on the T1post grid."""
@@ -163,6 +167,18 @@ def vs_segmentation() -> Probe:
     )
 
 
+def aneurysm_segmentation() -> Probe:
+    """Intracranial aneurysms on TOF-MRA, one scan per patient from TopAneu and RSNA, also scored
+    lesion-wise. A TopAneu mask holds the location class of each aneurysm."""
+    return partial(
+        probe_binary_segmentation,
+        samples=tsv_samples("aneurysm", "aneurysm_segmentation"),
+        label_fn=nonzero,
+        max_negative_ratio=MAX_NEGATIVE_RATIO,
+        lesion_metrics=True,
+    )
+
+
 def tsv_samples(dataset: str, task: str, target_type: type = float) -> list[dict[str, Any]]:
     """One subject per row of DATA_ROOT/<dataset>/<task>.tsv: its image and label, relative to
     DATA_ROOT/<dataset>, or its target."""
@@ -283,6 +299,7 @@ TASKS: dict[str, Callable[[], Probe]] = {
         stroke_dwi_infarct,
         microbleeds_segmentation,
         vs_segmentation,
+        aneurysm_segmentation,
         adni_diagnosis,
         adni_hippocampus,
         adni_amygdala,
@@ -311,6 +328,7 @@ HEADLINE_METRICS: dict[str, str] = {
     "stroke_dwi_infarct": "dice",
     "microbleeds_segmentation": "dice",
     "vs_segmentation": "dice",
+    "aneurysm_segmentation": "dice",
     # macro one-vs-rest
     "adni_diagnosis": "auroc",
     "adni_hippocampus": "dice",
