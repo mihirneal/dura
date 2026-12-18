@@ -15,7 +15,7 @@ while IFS=$'\t' read -r image mask; do
   if [ ! -f "$mask" ]; then
     mkdir -p "$(dirname "$mask")"
     tmp="${mask}.tmp.${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID}.nii.gz"
-    if ~/.cache/synthstrip-1.8/bin/mri_synthstrip -i "$image" -m "$tmp" -t 2 < /dev/null >/dev/null 2>&1; then
+    if mri_synthstrip -i "$image" -m "$tmp" -t 2 < /dev/null >/dev/null 2>&1; then
       mv -f "$tmp" "$mask"
       ok=$((ok + 1))
     else

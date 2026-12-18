@@ -170,9 +170,9 @@ uv run --group datasets python datasets/adni/make_labels.py $DURA_DATA_ROOT/adni
 - Brain masks are [SynthStrip](https://synthstrip.io) 1.8 on each T1w scan, run on CPU ([make_brain_masks.sbatch](datasets/harvard_habs/make_brain_masks.sbatch)).
 
 ```bash
-uv run --group datasets python datasets/harvard_habs/make_manifest.py /data/mihir-stuff/HABS
-uv run --group datasets python datasets/harvard_habs/make_dataset.py /data/mihir-stuff/HABS $DURA_DATA_ROOT/harvard_habs
-sbatch datasets/harvard_habs/make_brain_masks.sbatch $DURA_DATA_ROOT/harvard_habs/synthstrip_manifest.tsv   # SynthStrip 1.8 on CPU
+uv run --group datasets python datasets/harvard_habs/make_manifest.py <raw Harvard HABS dir>
+uv run --group datasets python datasets/harvard_habs/make_dataset.py <raw Harvard HABS dir> $DURA_DATA_ROOT/harvard_habs
+sbatch datasets/harvard_habs/make_brain_masks.sbatch $DURA_DATA_ROOT/harvard_habs/synthstrip_manifest.tsv   # SynthStrip 1.8 on CPU, mri_synthstrip on PATH
 ```
 
 ## Adding a model

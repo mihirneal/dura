@@ -1,6 +1,6 @@
 """Freeze each Harvard HABS task's subjects and canonical T1w image names to manifest.tsv.
 
-uv run --group datasets python datasets/harvard_habs/make_manifest.py /data/mihir-stuff/HABS
+uv run --group datasets python datasets/harvard_habs/make_manifest.py <raw Harvard HABS dir>
 """
 
 import argparse
